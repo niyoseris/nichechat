@@ -1,0 +1,551 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NicheChat - Chat Based on Your Choices</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.socket.io/4.5.4/socket.io.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+        }
+        .message-enter {
+            animation: slideIn 0.3s ease-out;
+        }
+        @keyframes slideIn {
+            from {
+                opacity: 0;
+                transform: translateY(10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        .choice-btn {
+            transition: all 0.2s ease;
+        }
+        .choice-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1);
+        }
+        .choice-btn.selected {
+            box-shadow: 0 0 0 2px #3b82f6;
+            border-color: #3b82f6;
+        }
+    </style>
+</head>
+<body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen">
+    <!-- Karşılama Ekranı -->
+    <div id="welcomeScreen" class="min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-md w-full">
+            <div class="text-center mb-8">
+                <h1 class="text-4xl font-bold text-gray-800 mb-2">🎭 NicheChat</h1>
+                <p class="text-gray-600">Find your tribe based on polarizing choices</p>
+            </div>
+            <div class="space-y-4">
+                <input 
+                    type="text" 
+                    id="usernameInput" 
+                    placeholder="Your username"
+                    maxlength="20"
+                    class="w-full px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                >
+                <button 
+                    onclick="startQuestions()"
+                    class="w-full bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold py-3 rounded-lg hover:from-blue-600 hover:to-indigo-700 transition shadow-lg"
+                >
+                    Start
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sorular Ekranı -->
+    <div id="questionsScreen" class="hidden min-h-screen flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-2xl w-full">
+            <div class="mb-6">
+                <div class="flex justify-between items-center mb-4">
+                    <span class="text-sm font-medium text-gray-500">Question <span id="currentQuestion">1</span> / <span id="totalQuestions">10</span></span>
+                    <div class="w-32 h-2 bg-gray-200 rounded-full overflow-hidden">
+                        <div id="progressBar" class="h-full bg-gradient-to-r from-blue-500 to-indigo-600 transition-all duration-300" style="width: 0%"></div>
+                    </div>
+                </div>
+                <h2 id="questionText" class="text-2xl font-bold text-gray-800 mb-2"></h2>
+                <p class="text-sm text-gray-500">Your choice will connect you with like-minded people</p>
+            </div>
+            
+            <div class="space-y-4 mb-6">
+                <button 
+                    id="optionA"
+                    onclick="selectAnswer('a')"
+                    class="choice-btn w-full p-6 rounded-xl border-2 border-gray-200 hover:border-blue-500 hover:shadow-lg text-left transition-all flex items-center space-x-4"
+                >
+                    <div class="flex-shrink-0 w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
+                        <span class="text-xl font-bold text-blue-600">A</span>
+                    </div>
+                    <div class="flex-1">
+                        <span class="optionText text-lg font-semibold text-gray-800"></span>
+                    </div>
+                </button>
+                <button 
+                    id="optionB"
+                    onclick="selectAnswer('b')"
+                    class="choice-btn w-full p-6 rounded-xl border-2 border-gray-200 hover:border-red-500 hover:shadow-lg text-left transition-all flex items-center space-x-4"
+                >
+                    <div class="flex-shrink-0 w-12 h-12 bg-red-100 rounded-lg flex items-center justify-center">
+                        <span class="text-xl font-bold text-red-600">B</span>
+                    </div>
+                    <div class="flex-1">
+                        <span class="optionText text-lg font-semibold text-gray-800"></span>
+                    </div>
+                </button>
+            </div>
+
+            <div id="choicesSummary" class="mb-4 p-4 bg-gray-50 rounded-lg hidden">
+                <p class="text-sm font-medium text-gray-700 mb-2">Your choices:</p>
+                <div id="choicesDisplay" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="flex gap-3">
+                <button 
+                    id="nextButton"
+                    onclick="nextQuestion()"
+                    class="flex-1 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold py-3 rounded-lg hover:from-blue-600 hover:to-indigo-700 transition shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled
+                >
+                    Next Question
+                </button>
+                <button 
+                    id="chatNowButton"
+                    onclick="chatNow()"
+                    class="flex-1 bg-gradient-to-r from-green-500 to-emerald-600 text-white font-semibold py-3 rounded-lg hover:from-green-600 hover:to-emerald-700 transition shadow-lg disabled:opacity-50 disabled:cursor-not-allowed"
+                    disabled
+                >
+                    Chat Now
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Chat Ekranı -->
+    <div id="chatScreen" class="hidden min-h-screen p-4">
+        <div class="max-w-6xl mx-auto h-screen flex flex-col pb-4">
+            <!-- Header -->
+            <div class="bg-white rounded-t-2xl shadow-lg p-6 mb-0">
+                <div class="flex justify-between items-start">
+                    <div>
+                        <h1 class="text-2xl font-bold text-gray-800 mb-2">🎭 NicheChat</h1>
+                        <p class="text-sm text-gray-600">Room: <span id="roomInfo" class="font-semibold"></span></p>
+                        <p class="text-xs text-gray-500 mt-1"><span id="userCount">0</span> users online</p>
+                        <div class="mt-3 flex gap-2">
+                            <button 
+                                id="shallowBtn"
+                                onclick="switchToShallow()"
+                                class="px-3 py-1 bg-blue-100 hover:bg-blue-200 text-blue-700 rounded-lg transition text-xs font-medium"
+                            >
+                                🌊 Shallow Room
+                            </button>
+                            <button 
+                                id="deepBtn"
+                                onclick="switchToDeep()"
+                                class="px-3 py-1 bg-green-100 hover:bg-green-200 text-green-700 rounded-lg transition text-xs font-medium"
+                            >
+                                🎯 Deep Room
+                            </button>
+                        </div>
+                    </div>
+                    <button 
+                        onclick="restartApp()"
+                        class="px-4 py-2 bg-gray-100 hover:bg-gray-200 text-gray-700 rounded-lg transition text-sm font-medium"
+                    >
+                        Start New
+                    </button>
+                </div>
+            </div>
+
+            <!-- Messages Container -->
+            <div class="flex-1 bg-white shadow-lg overflow-hidden flex flex-col">
+                <div id="messagesContainer" class="flex-1 overflow-y-auto p-6 space-y-4">
+                    <!-- Mesajlar buraya eklenecek -->
+                </div>
+
+                <!-- Typing Indicator -->
+                <div id="typingIndicator" class="hidden px-6 py-2 text-sm text-gray-500 italic">
+                    <span id="typingUsername"></span> is typing...
+                </div>
+
+                <!-- Message Input -->
+                <div class="border-t border-gray-200 p-4">
+                    <div class="flex gap-2">
+                        <input 
+                            type="text" 
+                            id="messageInput" 
+                            placeholder="Type your message..."
+                            maxlength="500"
+                            class="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-none focus:ring-2 focus:ring-blue-500 transition"
+                            onkeypress="handleMessageKeyPress(event)"
+                            oninput="handleTyping()"
+                        >
+                        <button 
+                            onclick="sendMessage()"
+                            class="px-6 py-3 bg-gradient-to-r from-blue-500 to-indigo-600 text-white font-semibold rounded-lg hover:from-blue-600 hover:to-indigo-700 transition shadow-lg"
+                        >
+                            Send
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let socket;
+        let username = '';
+        let questions = [];
+        let currentQuestionIndex = 0;
+        let choices = [];
+        let currentRoom = '';
+        let typingTimeout;
+
+        // Socket.IO bağlantısı
+        function initSocket() {
+            socket = io();
+
+            socket.on('connected', (data) => {
+                console.log('Connected to server');
+            });
+
+            socket.on('room_joined', (data) => {
+                currentRoom = data.room;
+                displayChat(data);
+            });
+
+            socket.on('room_switched', (data) => {
+                currentRoom = data.room;
+                displayChat(data);
+                updateRoomButtons(data.is_shallow);
+            });
+
+            socket.on('new_message', (data) => {
+                addMessage(data);
+            });
+
+            socket.on('user_joined', (data) => {
+                addSystemMessage(`${data.username} odaya katıldı`);
+                updateUserCount(data.user_count);
+            });
+
+            socket.on('user_left', (data) => {
+                addSystemMessage(`${data.username} odadan ayrıldı`);
+                updateUserCount(data.user_count);
+            });
+
+            socket.on('user_typing', (data) => {
+                showTypingIndicator(data.username);
+            });
+        }
+
+        // Uygulamayı başlat
+        async function startQuestions() {
+            const usernameInput = document.getElementById('usernameInput');
+            username = usernameInput.value.trim();
+
+            if (!username) {
+                alert('Please enter a username');
+                return;
+            }
+
+            // Soruları yükle
+            try {
+                const response = await fetch('/api/questions');
+                const data = await response.json();
+                questions = data.questions;
+                
+                document.getElementById('welcomeScreen').classList.add('hidden');
+                document.getElementById('questionsScreen').classList.remove('hidden');
+                document.getElementById('totalQuestions').textContent = questions.length;
+                
+                initSocket();
+                showQuestion();
+            } catch (error) {
+                console.error('Failed to load questions:', error);
+                alert('An error occurred, please try again');
+            }
+        }
+
+        // Soruyu göster
+        function showQuestion() {
+            if (currentQuestionIndex >= questions.length) {
+                joinChatRoom();
+                return;
+            }
+
+            const question = questions[currentQuestionIndex];
+            document.getElementById('currentQuestion').textContent = currentQuestionIndex + 1;
+            document.getElementById('questionText').textContent = question.question;
+            document.getElementById('optionA').querySelector('.optionText').textContent = question.option_a;
+            document.getElementById('optionB').querySelector('.optionText').textContent = question.option_b;
+            
+            const progress = ((currentQuestionIndex) / questions.length) * 100;
+            document.getElementById('progressBar').style.width = progress + '%';
+
+            // Butonları sıfırla
+            document.getElementById('optionA').classList.remove('selected', 'border-blue-500', 'bg-blue-50');
+            document.getElementById('optionB').classList.remove('selected', 'border-red-500', 'bg-red-50');
+            document.getElementById('nextButton').disabled = true;
+            
+            // Chat Now butonunu kontrol et - en az 1 seçim varsa enable
+            document.getElementById('chatNowButton').disabled = choices.length === 0;
+
+            // Seçimleri göster
+            if (choices.length > 0) {
+                document.getElementById('choicesSummary').classList.remove('hidden');
+                displayChoices();
+            }
+        }
+
+        // Cevap seç
+        function selectAnswer(option) {
+            const btnA = document.getElementById('optionA');
+            const btnB = document.getElementById('optionB');
+            
+            // Önceki seçimleri temizle
+            btnA.classList.remove('selected', 'border-blue-500', 'bg-blue-50');
+            btnB.classList.remove('selected', 'border-blue-500', 'bg-blue-50');
+
+            if (option === 'a') {
+                btnA.classList.add('selected', 'border-blue-500', 'bg-blue-50');
+                choices[currentQuestionIndex] = 'a';
+            } else {
+                btnB.classList.add('selected', 'border-red-500', 'bg-red-50');
+                choices[currentQuestionIndex] = 'b';
+            }
+
+            document.getElementById('nextButton').disabled = false;
+            document.getElementById('chatNowButton').disabled = false;
+        }
+
+        // Seçimleri göster (text mod)
+        function displayChoices() {
+            const container = document.getElementById('choicesDisplay');
+            container.innerHTML = '';
+            
+            choices.forEach((choice, index) => {
+                const badge = document.createElement('span');
+                badge.className = 'px-3 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium';
+                badge.textContent = `Q${index + 1}: ${choice.toUpperCase()}`;
+                container.appendChild(badge);
+            });
+        }
+
+        // Sonraki soru
+        function nextQuestion() {
+            currentQuestionIndex++;
+            showQuestion();
+        }
+
+        // Şimdi sohbete başla
+        function chatNow() {
+            if (choices.length === 0) {
+                alert('Please answer at least one question before chatting');
+                return;
+            }
+            joinChatRoom();
+        }
+
+        // Chat odasına katıl
+        function joinChatRoom() {
+            socket.emit('join_room', {
+                choices: choices,
+                username: username
+            });
+        }
+
+        // Chat ekranını göster
+        function displayChat(data) {
+            document.getElementById('questionsScreen').classList.add('hidden');
+            document.getElementById('chatScreen').classList.remove('hidden');
+            
+            // Oda bilgilerini göster
+            const isShallow = data.is_shallow !== undefined ? data.is_shallow : false;
+            const roomType = isShallow ? '🌊 Shallow' : '🎯 Deep';
+            const usedChoices = isShallow ? choices.slice(0, 3) : choices;
+            const roomDesc = usedChoices.map((c, i) => `${questions[i].question}: ${c === 'a' ? questions[i].option_a : questions[i].option_b}`).join(' • ');
+            document.getElementById('roomInfo').textContent = `${roomType} - ${roomDesc}`;
+            updateUserCount(data.user_count);
+
+            // Oda butonlarını güncelle
+            if (data.is_shallow !== undefined) {
+                updateRoomButtons(data.is_shallow);
+            }
+
+            // Önceki mesajları göster
+            data.messages.forEach(msg => addMessage(msg, false));
+            
+            // Otomatik scroll
+            scrollToBottom();
+        }
+
+        // Mesaj ekle
+        function addMessage(data, animate = true) {
+            const container = document.getElementById('messagesContainer');
+            const messageDiv = document.createElement('div');
+            
+            const isOwn = data.username === username;
+            messageDiv.className = `flex ${isOwn ? 'justify-end' : 'justify-start'} ${animate ? 'message-enter' : ''}`;
+            
+            const time = new Date(data.timestamp).toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
+            
+            messageDiv.innerHTML = `
+                <div class="max-w-xs lg:max-w-md">
+                    <div class="text-xs text-gray-500 mb-1 ${isOwn ? 'text-right' : 'text-left'}">${data.username}</div>
+                    <div class="px-4 py-2 rounded-2xl ${isOwn ? 'bg-blue-500 text-white' : 'bg-gray-200 text-gray-800'}">
+                        <p class="break-words">${escapeHtml(data.message)}</p>
+                        <p class="text-xs mt-1 ${isOwn ? 'text-blue-100' : 'text-gray-500'}">${time}</p>
+                    </div>
+                </div>
+            `;
+            
+            container.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Sistem mesajı ekle
+        function addSystemMessage(message) {
+            const container = document.getElementById('messagesContainer');
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'flex justify-center message-enter';
+            messageDiv.innerHTML = `
+                <div class="px-3 py-1 bg-gray-100 text-gray-600 rounded-full text-xs">
+                    ${escapeHtml(message)}
+                </div>
+            `;
+            container.appendChild(messageDiv);
+            scrollToBottom();
+        }
+
+        // Mesaj gönder
+        function sendMessage() {
+            const input = document.getElementById('messageInput');
+            const message = input.value.trim();
+
+            if (!message) return;
+
+            socket.emit('send_message', {
+                room: currentRoom,
+                username: username,
+                message: message
+            });
+
+            input.value = '';
+        }
+
+        // Enter tuşu ile mesaj gönder
+        function handleMessageKeyPress(event) {
+            if (event.key === 'Enter') {
+                sendMessage();
+            }
+        }
+
+        // Yazıyor göstergesi
+        let lastTypingEmit = 0;
+        function handleTyping() {
+            const now = Date.now();
+            if (now - lastTypingEmit > 2000) {
+                socket.emit('typing', {
+                    room: currentRoom,
+                    username: username
+                });
+                lastTypingEmit = now;
+            }
+        }
+
+        function showTypingIndicator(user) {
+            const indicator = document.getElementById('typingIndicator');
+            const usernameSpan = document.getElementById('typingUsername');
+            usernameSpan.textContent = user;
+            indicator.classList.remove('hidden');
+
+            clearTimeout(typingTimeout);
+            typingTimeout = setTimeout(() => {
+                indicator.classList.add('hidden');
+            }, 3000);
+        }
+
+        // Kullanıcı sayısını güncelle
+        function updateUserCount(count) {
+            document.getElementById('userCount').textContent = count;
+        }
+
+        // Scroll to bottom
+        function scrollToBottom() {
+            const container = document.getElementById('messagesContainer');
+            container.scrollTop = container.scrollHeight;
+        }
+
+        // HTML escape
+        function escapeHtml(text) {
+            const map = {
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            };
+            return text.replace(/[&<>"']/g, m => map[m]);
+        }
+
+        // Oda butonlarını güncelle
+        function updateRoomButtons(isShallow) {
+            const shallowBtn = document.getElementById('shallowBtn');
+            const deepBtn = document.getElementById('deepBtn');
+            
+            if (isShallow) {
+                shallowBtn.classList.add('ring-2', 'ring-blue-500');
+                deepBtn.classList.remove('ring-2', 'ring-green-500');
+            } else {
+                shallowBtn.classList.remove('ring-2', 'ring-blue-500');
+                deepBtn.classList.add('ring-2', 'ring-green-500');
+            }
+        }
+
+        // Yüzeysel odaya geçiş
+        function switchToShallow() {
+            if (!socket || !currentRoom) return;
+            
+            socket.emit('switch_to_shallow', {
+                choices: choices,
+                username: username,
+                old_room: currentRoom
+            });
+        }
+
+        // Deep odaya geçiş
+        function switchToDeep() {
+            if (!socket || !currentRoom) return;
+            
+            socket.emit('switch_to_deep', {
+                choices: choices,
+                username: username,
+                old_room: currentRoom
+            });
+        }
+
+        // Uygulamayı yeniden başlat
+        function restartApp() {
+            if (confirm('Are you sure you want to start over?')) {
+                if (socket) {
+                    socket.emit('leave_room', {
+                        room: currentRoom,
+                        username: username
+                    });
+                }
+                location.reload();
+            }
+        }
+    </script>
+</body>
+</html>
